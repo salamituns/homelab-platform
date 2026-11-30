@@ -1,11 +1,41 @@
 fail2ban_bantime: 3600
 fail2ban_findtime: 600
 fail2ban_maxretry: 3
-# Trusted networks never banned by fail2ban (updated from legacy 10.2.0.0/21 to current LAN).
+# Trusted sources never banned by fail2ban. Owner decision, 29 Nov 2026: do NOT exempt the
+# whole 192.168.1.0/24 LAN (the legacy setting) - only loopback, the router, the owner's
+# workstation and every lab host, each as a /32. Anything else on the LAN (guest wifi,
+# DHCP visitors) stays bannable by the sshd jail.
+#
+# The lab-host /32s below are a hand list on purpose: host IPs live in three different
+# places across ansible/inventory/hosts.yml (ansible_host for some hosts, static_ip_address
+# for others) and ansible/inventory/group_vars/all/dns.yml (internal_dns_records is the
+# only place tuns / DockerApp / ubuntunew carry an IP), so generating the list with
+# groups['all'] | map('extract', hostvars, 'ansible_host') silently misses a third of the
+# fleet. When you add or renumber a host: update hosts.yml / dns.yml, then add or move its
+# /32 here.
 fail2ban_ignoreips:
   - 127.0.0.1/8
   - ::1
-  - 192.168.1.0/24
+  - 192.168.1.254        # router
+  - 192.168.1.121        # owner workstation (DHCP reservation)
+  # Lab hosts (sources: ansible/inventory/hosts.yml + group_vars/all/dns.yml)
+  - 192.168.1.181/32     # tuns (Proxmox hypervisor)
+  - 192.168.1.83/32      # ubuntunew (retired Gitea VM, shut down 2026-10-26)
+  - 192.168.1.84/32      # WorkerNode2
+  - 192.168.1.85/32      # Tomcat
+  - 192.168.1.86/32      # sonarqube
+  - 192.168.1.87/32      # nexus (registry)
+  - 192.168.1.88/32      # jenkins
+  - 192.168.1.89/32      # WorkerNode1
+  - 192.168.1.90/32      # Master (k8s-api)
+  - 192.168.1.91/32      # WorkerNode3 (apps pool)
+  - 192.168.1.92/32      # DockerApp
+  - 192.168.1.93/32      # ci-agent
+  - 192.168.1.94/32      # gitea-runner
+  - 192.168.1.95/32      # sectools (s3, bao)
+  - 192.168.1.96/32      # gateway
+  - 192.168.1.97/32      # gitea
+  - 192.168.1.98/32      # pbs
 
 fail2ban_sshd_maxretry: 3
 fail2ban_sshd_bantime: 7200
