@@ -1,0 +1,39 @@
+# OpenBao seal-status (post-outage, 28 Nov 2026). Live ruleSelector is {}
+# (ruleSelectorNilUsesHelmValues: false). Keep in lockstep with
+# k8s/platform/monitoring/rules/openbao-seal.rules.yaml (promtool extract) and
+# openbao-seal.test.yaml.
+#
+# The probe: job bao-seal-status (Prometheus additionalScrapeConfigs in
+# k8s/platform/monitoring/values.yaml) drives blackbox_exporter module http_bao_seal
+# (k8s/platform/blackbox/values.yaml) at https://bao.home.arpa/v1/sys/seal-status —
+# unauthenticated, TLS against the sectools Caddy root. The module fails unless the
+# body matches "sealed":false, so probe_success == 0 means OpenBao is SEALED, or
+# bao.home.arpa is unreachable / failing TLS / serving a wrong body — the alert
+# deliberately cannot tell them apart, it pages either way.
+#
+# Why critical: every ExternalSecret depends on OpenBao, and the MySQL static role
+# rotates every 24h (RETAIN CURRENT PASSWORD covers one missed rotation), so a sealed
+# store has roughly a day of runway before the BelleShop backend locks out of MySQL
+# (BelleShopDbEsoSyncFailed is the downstream signal). See also
+# docs/runbooks/monitoring.md, section OpenBaoSealed.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: openbao-seal-rules
+  namespace: monitoring
+  labels:
+    release: prometheus-stack
+spec:
+  groups:
+    - name: openbao.seal
+      rules:
+        - alert: OpenBaoSealed
+          expr: |
+            probe_success{job="bao-seal-status"} == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "OpenBao is sealed or unreachable"
+            description: "probe_success{job=bao-seal-status} is 0 for 5m: the blackbox probe of https://bao.home.arpa/v1/sys/seal-status fails unless the body matches \"sealed\":false, so OpenBao is sealed OR bao.home.arpa is unreachable/failing TLS. Every ExternalSecret depends on it. First check: curl https://bao.home.arpa/v1/sys/seal-status from Master (see docs/runbooks/monitoring.md, OpenBaoSealed). Unseal steps: break-glass procedure in docs/runbooks/falco-alerts.md / docs/runbooks/openbao.md section 3."
+            runbook_url: https://gitea.home.arpa/tunsgit/homelab-platform/src/branch/main/docs/runbooks/falco-alerts.md

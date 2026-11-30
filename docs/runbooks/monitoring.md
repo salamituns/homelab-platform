@@ -178,6 +178,47 @@ the other on wn2; email should survive a 107 loss. The Alertmanager **UI**
 still goes through `oauth2-proxy-alertmanager` (one pod) — that gate can die
 with wn1 even when email works.
 
+## OpenBaoSealed (post-outage alert, 28 Nov 2026)
+
+After the 28 Nov power outage OpenBao came back **sealed** and nothing alerted,
+while every ExternalSecret depends on it and the MySQL static role rotates every
+24h. Shipped in `k8s/platform/monitoring/manifests/openbao-seal-prometheusrule.yaml`
+(keep in lockstep with `rules/openbao-seal.rules.yaml` + `openbao-seal.test.yaml`).
+
+### OpenBaoSealed
+
+**Means:** `probe_success{job="bao-seal-status"} == 0` for 5 minutes, severity
+critical. A Prometheus `bao-seal-status` job (`additionalScrapeConfigs` in
+`k8s/platform/monitoring/values.yaml`) drives blackbox_exporter module
+`http_bao_seal` at `https://bao.home.arpa/v1/sys/seal-status` (sectools,
+unauthenticated). The module FAILS unless the body matches `"sealed":false`, so
+the alert fires when OpenBao is sealed **or** bao.home.arpa is unreachable /
+failing TLS — it cannot tell those apart, and pages either way. Egress is
+`monitoring-blackbox-bao-egress` (`netpol-allow.yaml`, 192.168.1.95/32 TCP 443,
+blackbox pods only); TLS is verified against the sectools Caddy root
+(`lab-root-ca` ConfigMap, `http_bao_seal` `ca_file`) — never `insecure_skip_verify`.
+
+**First check:** from Master,
+
+```sh
+curl -qsk https://bao.home.arpa/v1/sys/seal-status   # "sealed":true means it needs two shares
+```
+
+(The endpoint is unauthenticated and carries no secrets, so skipping verification
+for this one read is fine; the k8s nodes do not carry the sectools Caddy root in
+their trust store. From the Mac, `curl --cacert ansible/files/ca/sectools-caddy-root.crt ...`
+or `bao status` works — [openbao.md](openbao.md) section 3.) `"sealed":true`
+after a reboot is expected behaviour, not a fault: the cluster keeps running on
+already-synced secrets.
+
+**Unseal:** two of the three unseal shares, then let ESO catch up —
+[openbao.md](openbao.md) section 3; anything needing a root token goes through
+`scripts/openbao-breakglass.sh` (the break-glass procedure in
+[falco-alerts.md](falco-alerts.md) section 2), which mints, uses and revokes on
+sectools. **Unseal shares and tokens never go in this repo, a log or a command
+line.** Downstream signal if it stays sealed long: `BelleShopDbEsoSyncFailed`
+(`belleshop-eso-rules`) roughly a day later.
+
 ## Alertmanager HA (drill 5 follow-up)
 
 Two STS replicas, **hard** `podAntiAffinity` on `kubernetes.io/hostname`, each

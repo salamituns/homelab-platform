@@ -1,0 +1,63 @@
+# promtool test rules for the OpenBao seal-status alert. Rule file is extracted from the
+# PrometheusRule CR. bao.home.arpa is a private lab name, so the real probe URL is used.
+rule_files:
+  - openbao-seal.rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: unsealed OpenBao does not fire
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="bao-seal-status",instance="https://bao.home.arpa/v1/sys/seal-status"}'
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: OpenBaoSealed
+        exp_alerts: []
+
+  - name: missing series do not fire
+    # Before the job exists (or while Prometheus is down) there is no series to fail:
+    # the alert must stay silent rather than page about its own scrape absence.
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="govgraph-apex",instance="https://govgraph.example/"}'
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: OpenBaoSealed
+        exp_alerts: []
+
+  - name: sealed or unreachable OpenBao pages after 5m
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="bao-seal-status",instance="https://bao.home.arpa/v1/sys/seal-status"}'
+        values: "0x10"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: OpenBaoSealed
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: OpenBaoSealed
+        exp_alerts:
+          - exp_labels:
+              alertname: OpenBaoSealed
+              severity: critical
+              job: bao-seal-status
+              instance: "https://bao.home.arpa/v1/sys/seal-status"
+            exp_annotations:
+              summary: "OpenBao is sealed or unreachable"
+              description: 'probe_success{job=bao-seal-status} is 0 for 5m: the blackbox probe of https://bao.home.arpa/v1/sys/seal-status fails unless the body matches "sealed":false, so OpenBao is sealed OR bao.home.arpa is unreachable/failing TLS. Every ExternalSecret depends on it. First check: curl https://bao.home.arpa/v1/sys/seal-status from Master (see docs/runbooks/monitoring.md, OpenBaoSealed). Unseal steps: break-glass procedure in docs/runbooks/falco-alerts.md / docs/runbooks/openbao.md section 3.'
+              runbook_url: https://gitea.home.arpa/tunsgit/homelab-platform/src/branch/main/docs/runbooks/falco-alerts.md
+
+  - name: recovery clears the alert
+    # Five-plus minutes sealed fires; once probe_success returns to 1 the alert
+    # clears on the next evaluation (0 through 6m, 1x from 6m on: gone by 7m).
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="bao-seal-status",instance="https://bao.home.arpa/v1/sys/seal-status"}'
+        values: "0x6 1x10"
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: OpenBaoSealed
+        exp_alerts: []

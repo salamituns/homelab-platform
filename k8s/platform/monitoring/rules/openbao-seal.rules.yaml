@@ -1,0 +1,15 @@
+# Extract of spec.groups from manifests/openbao-seal-prometheusrule.yaml
+# (promtool cannot load a PrometheusRule CR). Keep the two files in lockstep.
+groups:
+  - name: openbao.seal
+    rules:
+      - alert: OpenBaoSealed
+        expr: |
+          probe_success{job="bao-seal-status"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "OpenBao is sealed or unreachable"
+          description: "probe_success{job=bao-seal-status} is 0 for 5m: the blackbox probe of https://bao.home.arpa/v1/sys/seal-status fails unless the body matches \"sealed\":false, so OpenBao is sealed OR bao.home.arpa is unreachable/failing TLS. Every ExternalSecret depends on it. First check: curl https://bao.home.arpa/v1/sys/seal-status from Master (see docs/runbooks/monitoring.md, OpenBaoSealed). Unseal steps: break-glass procedure in docs/runbooks/falco-alerts.md / docs/runbooks/openbao.md section 3."
+          runbook_url: https://gitea.home.arpa/tunsgit/homelab-platform/src/branch/main/docs/runbooks/falco-alerts.md

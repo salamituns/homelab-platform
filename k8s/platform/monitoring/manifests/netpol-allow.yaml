@@ -444,3 +444,28 @@ spec:
       ports:
         - { protocol: TCP, port: 9094 }
         - { protocol: UDP, port: 9094 }
+---
+# OpenBao seal-status probe (post-outage, 28 Nov 2026): blackbox_exporter GETs
+# https://bao.home.arpa/v1/sys/seal-status (job bao-seal-status, additionalScrapeConfigs
+# in values.yaml; alert OpenBaoSealed). bao.home.arpa = sectools 192.168.1.95:443, a VM
+# OUTSIDE the cluster, so there is no kube-proxy DNAT and the /32 names the real
+# destination (unlike the MetalLB .240 lesson in k8s/platform/blackbox/manifests/netpol.yaml).
+# Nothing broader: only the blackbox pods, only that IP, only TCP 443. DNS resolution of
+# bao.home.arpa is monitoring-dns-egress; Prometheus's scrape of blackbox :9115 is
+# monitoring-intra-metrics.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: monitoring-blackbox-bao-egress
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus-blackbox-exporter
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.168.1.95/32
+      ports:
+        - { protocol: TCP, port: 443 }
