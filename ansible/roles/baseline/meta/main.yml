@@ -1,0 +1,8 @@
+# Every node that runs the baseline role gets a managed jail.local (owner decision, 29 Nov
+# 2026). baseline.yml covers the managed fleet and k8s-join.yml includes the baseline role
+# for a new apps worker, so a role dependency is the ONE place both get it - WorkerNode3
+# joined without one because no playbook included roles/fail2ban, and the older nodes only
+# had the legacy ~/ansible copy. The baseline role already installs/enables the fail2ban
+# package and sets the systemd backend on Debian; this role supplies the jail.local itself.
+dependencies:
+  - role: fail2ban

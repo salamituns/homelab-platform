@@ -102,3 +102,28 @@ starting the packaged unit, never `lynis` by hand: `sudo systemctl start lynis.s
   the *old* kernel, with `.old` at the new one. GRUB boots its own entries, so only Lynis was
   misled. Fix: `sudo linux-update-symlinks install <running-version> /boot/vmlinuz-<running-version>`.
   Index 66 → 67, warnings 0.
+
+## fail2ban jail.local and ignoreip (29 Nov 2026)
+
+The `fail2ban` role (a dependency of the `baseline` role, so every managed node and every
+future apps worker gets it through `baseline.yml` / `k8s-join.yml`) now writes
+`/etc/fail2ban/jail.local`. `bantime`, `findtime` and `maxretry` are unchanged; the
+notable decision is `ignoreip`.
+
+**What is exempt and why:** loopback (`127.0.0.1/8`, `::1`), the router `192.168.1.254`,
+the owner workstation `192.168.1.121` (DHCP reservation), and every lab host IP as a /32
+(derived from `ansible/inventory/hosts.yml` and
+`ansible/inventory/group_vars/all/dns.yml`). The legacy `192.168.1.0/24` blanket exemption
+is gone (owner decision, 29 Nov): anything else on the LAN — guest Wi-Fi, DHCP visitors —
+can be banned by the `sshd` jail like any other source. The list is maintained in
+`ansible/roles/fail2ban/defaults/main.yml`; add a /32 there whenever a host is added or
+renumbered.
+
+**How to unban:** on the node,
+
+```sh
+sudo fail2ban-client set sshd unbanip <ip>
+```
+
+or use the Proxmox console — fail2ban bans SSH sources only and does not affect console
+access, so a wrongly banned host is always recoverable.
