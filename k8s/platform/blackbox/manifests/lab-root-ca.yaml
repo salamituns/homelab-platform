@@ -1,6 +1,9 @@
-# Public lab root CA (same bytes as ansible/files/ca/lab-root.crt). Mounted as a
-# DIRECTORY into blackbox_exporter so http_2xx_lab can set tls_config.ca_file.
-# Not a Secret: this certificate is already in git.
+# Public lab root CAs (same bytes as ansible/files/ca/*.crt). Mounted as a
+# DIRECTORY into blackbox_exporter so http_2xx_lab and http_bao_seal can set
+# tls_config.ca_file. Not a Secret: these certificates are already in git.
+# lab-root.crt: the Homelab Platform Root CA 2026 (Gateway *.apps.home.arpa chain).
+# sectools-caddy-root.crt: sectools' Caddy Local Authority 2026 ECC Root, the root
+# bao.home.arpa's leaf chains to (the same CA the OpenBao SecretStores carry as caBundle).
 apiVersion: v1
 data:
   lab-root.crt: |
@@ -15,6 +18,18 @@ data:
     ETAPoA0wC4IJaG9tZS5hcnBhMAoGCCqGSM49BAMCA0gAMEUCICaJ9uJSo1Kovdbn
     GSV2opa0S2OvB10JEao06D9AcjvjAiEAy69mYh5nwhQ3NBDfOwlZ84g5nada8rMU
     rlhe3vazs5g=
+    -----END CERTIFICATE-----
+  sectools-caddy-root.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBpTCCAUqgAwIBAgIRAIFv0dn5j8yKAz1nahj0vtwwCgYIKoZIzj0EAwIwMDEu
+    MCwGA1UEAxMlQ2FkZHkgTG9jYWwgQXV0aG9yaXR5IC0gMjAyNiBFQ0MgUm9vdDAe
+    Fw0yNjEwMjcxMjU5MjFaFw0zNjA5MDQxMjU5MjFaMDAxLjAsBgNVBAMTJUNhZGR5
+    IExvY2FsIEF1dGhvcml0eSAtIDIwMjYgRUNDIFJvb3QwWTATBgcqhkjOPQIBBggq
+    hkjOPQMBBwNCAASulBbyP852yEsoFRtELtUAsdTGJuGoQjJ6D7LboFo0Uj/TQdtf
+    PzOOH2cCRhU8Oa2AoGmLuI2It4uKEgS/ZKtQo0UwQzAOBgNVHQ8BAf8EBAMCAQYw
+    EgYDVR0TAQH/BAgwBgEB/wIBATAdBgNVHQ4EFgQUv8ixoqOeHFlBGnVTC5WUPHjy
+    RVcwCgYIKoZIzj0EAwIDSQAwRgIhAJa+0jpKh19cp6TsFyhIUxHCdBLq6OFS5O1E
+    PCLfYK/AAiEAkgePt822wG+hWkGUdHTV5nfpnXNaYcICauEizjTpQKM=
     -----END CERTIFICATE-----
 kind: ConfigMap
 metadata:
