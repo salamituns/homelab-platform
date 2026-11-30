@@ -20,7 +20,6 @@ fail2ban_ignoreips:
   - 192.168.1.121        # owner workstation (DHCP reservation)
   # Lab hosts (sources: ansible/inventory/hosts.yml + group_vars/all/dns.yml)
   - 192.168.1.181/32     # tuns (Proxmox hypervisor)
-  - 192.168.1.83/32      # ubuntunew (retired Gitea VM, shut down 2026-10-26)
   - 192.168.1.84/32      # WorkerNode2
   - 192.168.1.85/32      # Tomcat
   - 192.168.1.86/32      # sonarqube
