@@ -9,7 +9,7 @@ fail2ban_maxretry: 3
 # The lab-host /32s below are a hand list on purpose: host IPs live in three different
 # places across ansible/inventory/hosts.yml (ansible_host for some hosts, static_ip_address
 # for others) and ansible/inventory/group_vars/all/dns.yml (internal_dns_records is the
-# only place tuns / DockerApp / ubuntunew carry an IP), so generating the list with
+# only place tuns / DockerApp carry an IP), so generating the list with
 # groups['all'] | map('extract', hostvars, 'ansible_host') silently misses a third of the
 # fleet. When you add or renumber a host: update hosts.yml / dns.yml, then add or move its
 # /32 here.

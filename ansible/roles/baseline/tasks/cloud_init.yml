@@ -1,0 +1,26 @@
+# Keep SSH host keys across cloud-init runs (2026-11-28 outage follow-up). cloud-init's
+# default ssh_deletekeys: true deletes and regenerates the keys whenever the instance-id
+# changes (power outage, clone, resize): sectools and DockerApp booted with a new
+# instance-id after the outage and every client, Ansible included, saw
+# "REMOTE HOST IDENTIFICATION HAS CHANGED". cloud-init reads cloud.cfg.d at boot, so
+# the drop-in needs no service restart.
+- name: Check whether cloud-init is present
+  ansible.builtin.stat:
+    path: /etc/cloud
+  register: baseline_cloud_dir
+
+- name: Tell cloud-init to keep the SSH host keys
+  ansible.builtin.copy:
+    dest: /etc/cloud/cloud.cfg.d/99-keep-ssh-hostkeys.cfg
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (homelab-platform, role: baseline).
+      # cloud-init deletes and regenerates SSH host keys whenever the instance-id
+      # changes (default ssh_deletekeys: true). After the 2026-11-28 power outage
+      # sectools and DockerApp came back with new keys and every client saw
+      # "REMOTE HOST IDENTIFICATION HAS CHANGED". Keep the existing keys instead;
+      # when a key DOES change on purpose, scripts/trust-host-key.sh re-trusts it.
+      ssh_deletekeys: false
+  when: baseline_cloud_dir.stat.exists
