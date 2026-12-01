@@ -7,7 +7,6 @@ internal_dns_server_ip: 192.168.1.96   # gateway
 internal_dns_records:
   - { names: [proxmox, tuns], ip: 192.168.1.181 }
   - { names: [gitea], ip: 192.168.1.97 }               # rebuilt Gitea (ADR 0005; cut over 2026-10-26)
-  - { names: [ubuntunew], ip: 192.168.1.83 }           # retired Gitea VM, shut down 2026-10-26, delete after 2026-11-25
   - { names: [workernode2], ip: 192.168.1.84 }
   - { names: [tomcat], ip: 192.168.1.85 }
   - { names: [sonarqube, sonar], ip: 192.168.1.86 }      # ADR 0011
