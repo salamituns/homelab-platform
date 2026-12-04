@@ -1,0 +1,115 @@
+# promtool test rules for the generic ESO alerts. Rule file is extracted from the
+# PrometheusRule CR. One alert per namespace/name; dev/belleshop-db-eso is excluded
+# from ExternalSecretNotReady (BelleShopDbEsoSyncFailed covers it).
+rule_files:
+  - eso-general.rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: healthy ESO fleet does not fire
+    interval: 1m
+    input_series:
+      - series: 'externalsecret_status_condition{namespace="monitoring",name="grafana-oidc",condition="Ready",status="True"}'
+        values: "1x40"
+      - series: 'externalsecret_status_condition{namespace="monitoring",name="alertmanager-config-eso",condition="Ready",status="True"}'
+        values: "1x40"
+      - series: 'externalsecret_status_condition{namespace="dev",name="belleshop-db-eso",condition="Ready",status="True"}'
+        values: "1x40"
+      - series: 'secretstore_status_condition{namespace="monitoring",name="openbao",condition="Ready",status="True"}'
+        values: "1x40"
+      - series: 'secretstore_status_condition{namespace="monitoring",name="openbao-oidc",condition="Ready",status="True"}'
+        values: "1x40"
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: ExternalSecretNotReady
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: SecretStoreNotValid
+        exp_alerts: []
+
+  - name: not-Ready ExternalSecret pages after 30m, belleshop-db-eso excluded
+    # alertmanager-config-eso AND belleshop-db-eso are both unready; only the former
+    # may page - the belleshop one has its own more specific alert.
+    interval: 1m
+    input_series:
+      - series: 'externalsecret_status_condition{namespace="monitoring",name="alertmanager-config-eso",condition="Ready",status="True"}'
+        values: "0x40"
+      - series: 'externalsecret_status_condition{namespace="dev",name="belleshop-db-eso",condition="Ready",status="True"}'
+        values: "0x40"
+      - series: 'externalsecret_status_condition{namespace="monitoring",name="grafana-oidc",condition="Ready",status="True"}'
+        values: "1x40"
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: ExternalSecretNotReady
+        exp_alerts: []
+      - eval_time: 32m
+        alertname: ExternalSecretNotReady
+        exp_alerts:
+          - exp_labels:
+              alertname: ExternalSecretNotReady
+              severity: critical
+              namespace: monitoring
+              name: alertmanager-config-eso
+              condition: Ready
+              status: True
+            exp_annotations:
+              summary: "ExternalSecret monitoring/alertmanager-config-eso not Ready for 30m"
+              description: 'ExternalSecret monitoring/alertmanager-config-eso has not been Ready for 30m (externalsecret_status_condition). When OpenBao comes back sealed after a host restart, every SecretStore goes InvalidProviderConfig and every ExternalSecret not-Ready while running pods keep working from the synced k8s Secrets. First check OpenBao: curl https://bao.home.arpa/v1/sys/seal-status ("sealed":true means sealed; see the OpenBaoSealed alert). After unsealing, skip the 1h refreshInterval with the bulk force-sync: kubectl get externalsecret -A --no-headers | while read ns n _; do kubectl -n "$ns" annotate externalsecret "$n" force-sync=$(date +%s) --overwrite; done dev/belleshop-db-eso is excluded here; BelleShopDbEsoSyncFailed covers it.'
+              runbook_url: https://gitea.home.arpa/tunsgit/homelab-platform/src/branch/main/docs/runbooks/openbao.md
+
+  - name: invalid SecretStore pages after 15m
+    interval: 1m
+    input_series:
+      - series: 'secretstore_status_condition{namespace="monitoring",name="openbao",condition="Ready",status="True"}'
+        values: "0x25"
+      - series: 'secretstore_status_condition{namespace="monitoring",name="openbao-oidc",condition="Ready",status="True"}'
+        values: "1x25"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: SecretStoreNotValid
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: SecretStoreNotValid
+        exp_alerts:
+          - exp_labels:
+              alertname: SecretStoreNotValid
+              severity: critical
+              namespace: monitoring
+              name: openbao
+              condition: Ready
+              status: True
+            exp_annotations:
+              summary: "SecretStore monitoring/openbao not Ready for 15m"
+              description: 'SecretStore monitoring/openbao has not been Ready for 15m (secretstore_status_condition; a ClusterSecretStore reports via clustersecretstore_status_condition and has no namespace label). While OpenBao is sealed every store reads InvalidProviderConfig and the ExternalSecrets using it stop syncing - running pods keep working from the synced k8s Secrets. First check OpenBao: curl https://bao.home.arpa/v1/sys/seal-status ("sealed":true means sealed; see the OpenBaoSealed alert). After unsealing, skip the 1h refreshInterval with the bulk force-sync: kubectl get externalsecret -A --no-headers | while read ns n _; do kubectl -n "$ns" annotate externalsecret "$n" force-sync=$(date +%s) --overwrite; done'
+              runbook_url: https://gitea.home.arpa/tunsgit/homelab-platform/src/branch/main/docs/runbooks/openbao.md
+
+  - name: absent series do not fire
+    # Series-based alert: an ExternalSecret that never exposes a Ready series (e.g.
+    # ESO down) cannot page here - that is what the belleshop-specific absent() is for.
+    interval: 1m
+    input_series:
+      - series: 'externalsecret_status_condition{namespace="monitoring",name="grafana-oidc",condition="Ready",status="True"}'
+        values: "1x40"
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: ExternalSecretNotReady
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: SecretStoreNotValid
+        exp_alerts: []
+
+  - name: recovery clears the alerts
+    interval: 1m
+    input_series:
+      - series: 'externalsecret_status_condition{namespace="monitoring",name="alertmanager-config-eso",condition="Ready",status="True"}'
+        values: "0x35 1x10"
+      - series: 'secretstore_status_condition{namespace="monitoring",name="openbao",condition="Ready",status="True"}'
+        values: "0x20 1x10"
+    alert_rule_test:
+      - eval_time: 37m
+        alertname: ExternalSecretNotReady
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: SecretStoreNotValid
+        exp_alerts: []

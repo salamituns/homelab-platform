@@ -162,3 +162,52 @@ pvesh create /cluster/backup --id monthly-important --storage backup-storage \
   --mailnotification failure --notes-template '{{guestname}}' \
   --prune-backups keep-last=1 --enabled 0
 ```
+
+## 4. Host email notifications (postfix never delivers)
+
+Why host mail never arrives: the host's own system mail (cron, `mail-to-root`,
+anything that goes through postfix) is delivered by **direct port-25 connections
+to the recipient's MX** — for Gmail, `aspmx.l.google.com:25` — and the ISP blocks
+outbound port 25. The mail just queues on `tuns` and is never delivered
+(verified 2026-12-04 during the power-loss follow-up). This is separate from the
+**PVE notification system**, which makes its own authenticated connection
+(the `gmail` SMTP endpoint on 465 from `proxmox-backup.yml`, verified 2026-11-03)
+and does deliver vzdump notifications.
+
+How to add an authenticated SMTP notification target for host-level notifications
+(owner, web UI only — **credentials never go in this repo**, it is public; PVE
+stores them in `/etc/pve/priv/notifications.cfg` on the host):
+
+1. Proxmox UI → **Datacenter → Notifications → Add → SMTP**.
+2. Server `smtp.gmail.com`, **port 587**, mode **STARTTLS**, username = the Gmail
+   mailbox, password = a Gmail **app password** (16 characters, same procedure as
+   the backup endpoint; never the account password).
+3. Use the target's **Test** button (expect a mail at the recipient), then point
+   the matchers you care about at it.
+4. The dead postfix queue can be inspected with `ssh tuns 'postqueue -p'` and
+   discarded with `postsuper -d ALL deferred` — it will only ever grow while
+   port 25 is blocked.
+
+## 5. Power (UPS + NUT, two circuits)
+
+2026-12-03: the host stopped abruptly twice in one day (logs end 10:39:45 and
+13:08:14 CST, no panic, no shutdown; back at 10:51 and 13:30 on the auto
+power-on policy "previous"). Earlier: 2026-11-28 (5h power cut) and 2026-11-29
+04:34. Likely mains cuts/brownouts — unproven, because iDRAC event logging has
+been disabled since 2026-06-26 (re-enable it: [idrac-and-firewall.md](idrac-and-firewall.md) 1a).
+
+Owner steps (docs only; nothing here is applied by this repo):
+
+1. **Put the two PSUs on separate circuits.** The R730xd has dual power supplies;
+   each on a different circuit (ideally different breakers) so a single circuit
+   loss no longer drops the host.
+2. **Add a UPS sized for the host (and the network gear that keeps the lab
+   reachable), then NUT for a clean shutdown.** With Network UPS Tools
+   (`apt install nut` on the host, driver per the UPS model), `upsmon` watches
+   battery state and runs `SHUTDOWNCMD` when the battery is nearly empty — the
+   VMs get shut down cleanly instead of another abrupt power cut. Keep the
+   shutdown margin generous: the 2026-11-28 cut lasted 5h and no ride-through
+   is expected to cover that.
+3. On power restore the host already comes back on its own (policy "previous",
+   proven on both 2026-12-03 boots). After ANY host restart, remember OpenBao:
+   it comes back sealed — [openbao.md](openbao.md) section 3a.

@@ -1,0 +1,47 @@
+# Extract of spec.groups from manifests/eso-general-prometheusrule.yaml
+# (promtool cannot load a PrometheusRule CR). Keep the two files in lockstep.
+groups:
+  - name: eso.general
+    rules:
+      - alert: ExternalSecretNotReady
+        expr: |
+          externalsecret_status_condition{condition="Ready",status="True"} == 0
+          unless on (namespace, name)
+          externalsecret_status_condition{namespace="dev",name="belleshop-db-eso",condition="Ready",status="True"}
+        for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'ExternalSecret {{ $labels.namespace }}/{{ $labels.name }} not Ready for 30m'
+          description: >-
+            ExternalSecret {{ $labels.namespace }}/{{ $labels.name }} has not been Ready for 30m
+            (externalsecret_status_condition). When OpenBao comes back sealed after a host restart,
+            every SecretStore goes InvalidProviderConfig and every ExternalSecret not-Ready while
+            running pods keep working from the synced k8s Secrets. First check OpenBao:
+            curl https://bao.home.arpa/v1/sys/seal-status ("sealed":true means sealed; see the
+            OpenBaoSealed alert). After unsealing, skip the 1h refreshInterval with the bulk
+            force-sync: kubectl get externalsecret -A --no-headers | while read ns n _; do kubectl
+            -n "$ns" annotate externalsecret "$n" force-sync=$(date +%s) --overwrite; done
+            dev/belleshop-db-eso is excluded here; BelleShopDbEsoSyncFailed covers it.
+          runbook_url: https://gitea.home.arpa/tunsgit/homelab-platform/src/branch/main/docs/runbooks/openbao.md
+      - alert: SecretStoreNotValid
+        expr: |
+          secretstore_status_condition{condition="Ready",status="True"} == 0
+          or
+          clustersecretstore_status_condition{condition="Ready",status="True"} == 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'SecretStore {{ $labels.namespace }}/{{ $labels.name }} not Ready for 15m'
+          description: >-
+            SecretStore {{ $labels.namespace }}/{{ $labels.name }} has not been Ready for 15m
+            (secretstore_status_condition; a ClusterSecretStore reports via
+            clustersecretstore_status_condition and has no namespace label). While OpenBao is
+            sealed every store reads InvalidProviderConfig and the ExternalSecrets using it stop
+            syncing - running pods keep working from the synced k8s Secrets. First check OpenBao:
+            curl https://bao.home.arpa/v1/sys/seal-status ("sealed":true means sealed; see the
+            OpenBaoSealed alert). After unsealing, skip the 1h refreshInterval with the bulk
+            force-sync: kubectl get externalsecret -A --no-headers | while read ns n _; do kubectl
+            -n "$ns" annotate externalsecret "$n" force-sync=$(date +%s) --overwrite; done
+          runbook_url: https://gitea.home.arpa/tunsgit/homelab-platform/src/branch/main/docs/runbooks/openbao.md
