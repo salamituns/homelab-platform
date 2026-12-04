@@ -53,6 +53,39 @@ curl -q -s -o /dev/null -w '%{http_code}\n' $BAO_ADDR/v1/sys/health
 bao operator unseal              # paste a share, then a second, different one
 ```
 
+## 3a. After any host restart: unseal, force-sync, verify (the 2026-12-03 lesson)
+
+After the 2026-12-03 hypervisor power loss, OpenBao stayed **sealed ~22h** after the
+13:30 boot (nobody was paged to unseal it). Meanwhile all 13 SecretStores read
+`InvalidProviderConfig` and all 20 ExternalSecrets went not-Ready — running pods were
+unaffected, because the synced k8s Secrets persist — but every secret pipeline was
+stalled. Most ExternalSecrets use `refreshInterval 1h`, so after unsealing the fleet
+recovers in minutes instead of up to an hour if you force the sync. Once unsealed and
+force-synced on 2026-12-04, everything recovered within ~1 minute.
+
+Checklist after **any** host restart (the `LabHypervisorRestarted` alert now says so
+the moment the VMs come back):
+
+1. **Unseal** (section 3 above, two of the three shares).
+2. **Bulk force-sync** — skip the 1h refreshInterval on every ExternalSecret at once:
+
+```sh
+kubectl get externalsecret -A --no-headers | while read ns n _; do kubectl -n "$ns" annotate externalsecret "$n" force-sync=$(date +%s) --overwrite; done
+```
+
+3. **Confirm every SecretStore is Valid and every ExternalSecret Ready**:
+
+```sh
+kubectl get secretstore -A
+kubectl get externalsecret -A
+# expect: every store Valid, every secret Ready=True (~1 min after the force-sync)
+```
+
+Alerts that should be firing during such a window and clear at step 3: `OpenBaoSealed`,
+`SecretStoreNotValid`, `ExternalSecretNotReady`. If a store stays invalid after the
+store is unsealed, that failure is local to it (check `kubectl describe secretstore
+<name> -n <ns>`) and not another sealed-OpenBao window.
+
 ## 4. Audit log (comes with the deploy, verify here)
 
 The audit device is declared in `openbao.hcl`, because OpenBao 2.7.2 refuses to enable audit

@@ -90,6 +90,57 @@ systemctl enable --now serial-getty@ttyS1
 # then: ipmitool -I lanplus -H 192.168.1.182 -U root sol activate
 ```
 
+## 1a. Re-enable SEL / Lifecycle logging and set iDRAC NTP + timezone
+
+Owner step. Why it matters: the iDRAC System Event Log has recorded **nothing
+since 2026-06-26** — its only entry is entry 1, "Event Logging Disabled". The
+2026-12-03 abrupt host stops (two in one day) therefore left **no hardware
+evidence**: mains cuts, brownouts and PSU faults are all still guesses. With
+logging on, the SEL would have said which it was. Set NTP and timezone too —
+SEL timestamps must match the lab's `America/Chicago` clock to correlate with
+host logs.
+
+Web UI (iDRAC8, address `192.168.1.182` per the table above):
+
+1. Log in as root (password set in step 1) → **iDRAC Settings → System →
+   Event Log** (System Event Log): enable event logging.
+2. **iDRAC Settings → Network → Services → NTP**: enable NTP, set the primary
+   server to the same time source the lab nodes use (chrony), timezone
+   **America/Chicago** (CST).
+3. Apply, then verify from the Mac (section 1) that new events land.
+
+racadm (no racadm on tuns — run it from wherever you keep it; iDRAC8 object
+names, verify against your firmware with `racadm getconfig` first):
+
+```sh
+racadm -r 192.168.1.182 -u root config -g cfgEventLog -o cfgEventLogEnable 1   # SEL logging on
+racadm -r 192.168.1.182 -u root set idrac.NTPConfigGroup.1.NTPEnable 1         # NTP on
+racadm -r 192.168.1.182 -u root set idrac.NTPConfigGroup.1.NTP1 <lab-time-source>
+racadm -r 192.168.1.182 -u root set idrac.time.timezone America/Chicago
+# Lifecycle log: check the LC attributes and enable logging if the firmware exposes it:
+racadm -r 192.168.1.182 -u root getconfig -g cfgRacTuning   # inspect first
+```
+
+(Use `read -rs IDRAC_PW` / a password file, never a command-line password —
+same rule as section 1.)
+
+How to read the SEL after that — **on the host** (local BMC, no network):
+
+```sh
+ssh tuns 'ipmitool sel info'    # entry count + whether logging is enabled
+ssh tuns 'ipmitool sel elist'   # decoded events with timestamps
+```
+
+or from the Mac via the iDRAC address:
+
+```sh
+ipmitool -I lanplus -H 192.168.1.182 -U root sel elist
+```
+
+After re-enabling, do not clear the log (`ipmitool sel clear`) unless you have
+saved it: entry 1's 2026-06-26 "Event Logging Disabled" is the evidence of the
+2026-11-28 / 2026-11-29 / 2026-12-03 detection gap.
+
 ## 2. Stage the Proxmox firewall (only after step 1 passed)
 
 Record auto-detect (already `192.168.1.0/24`):

@@ -1,0 +1,26 @@
+# Extract of spec.groups from manifests/lab-hypervisor-restarted-prometheusrule.yaml
+# (promtool cannot load a PrometheusRule CR). Keep the two files in lockstep.
+groups:
+  - name: lab.hypervisor
+    rules:
+      - alert: LabHypervisorRestarted
+        expr: |
+          count(
+            (time() - node_boot_time_seconds{job="node-exporter"}) < 900
+          ) >= 3
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Proxmox host most likely lost power/restarted - unseal OpenBao"
+          description: >-
+            {{ $value }} of the k8s nodes booted within the last 15 minutes
+            (node_boot_time_seconds, node-exporter). All lab VMs boot together when the
+            Proxmox host restarts - the host (tuns, Dell R730xd) has no node exporter of
+            its own. OpenBao comes back SEALED (manual unseal, ADR 0014): check
+            curl https://bao.home.arpa/v1/sys/seal-status, unseal per
+            docs/runbooks/openbao.md, then the bulk force-sync and SecretStore check in
+            docs/runbooks/openbao.md ("After any host restart"). 2026-12-03: two abrupt
+            host stops in one day; the 13:30 boot left OpenBao sealed ~22h with 13
+            SecretStores InvalidProviderConfig and 20 ExternalSecrets not-Ready.
+          runbook_url: https://gitea.home.arpa/tunsgit/homelab-platform/src/branch/main/docs/runbooks/openbao.md

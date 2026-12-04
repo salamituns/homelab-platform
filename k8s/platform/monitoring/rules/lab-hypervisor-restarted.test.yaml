@@ -1,0 +1,85 @@
+# promtool test rules for LabHypervisorRestarted. Rule file is extracted from the
+# PrometheusRule CR. In promtool tests time() equals the eval time, so a boot value of 0
+# means "booted at eval-time zero": the boot age grows with eval_time.
+rule_files:
+  - lab-hypervisor-restarted.rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: steady fleet does not fire
+    interval: 1m
+    input_series:
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.90:9100"}'
+        values: "-9999999x40"
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.89:9100"}'
+        values: "-9999999x40"
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.84:9100"}'
+        values: "-9999999x40"
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.91:9100"}'
+        values: "-9999999x40"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabHypervisorRestarted
+        exp_alerts: []
+
+  - name: single node reboot does not page
+    interval: 1m
+    input_series:
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.89:9100"}'
+        values: "0x40"
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.90:9100"}'
+        values: "-9999999x40"
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.84:9100"}'
+        values: "-9999999x40"
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.91:9100"}'
+        values: "-9999999x40"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabHypervisorRestarted
+        exp_alerts: []
+
+  - name: two fresh nodes do not page (threshold is 3)
+    interval: 1m
+    input_series:
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.89:9100"}'
+        values: "0x40"
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.90:9100"}'
+        values: "0x40"
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.84:9100"}'
+        values: "-9999999x40"
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.91:9100"}'
+        values: "-9999999x40"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabHypervisorRestarted
+        exp_alerts: []
+
+  - name: host restart pages after 2m and clears once boots age out
+    interval: 1m
+    input_series:
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.90:9100"}'
+        values: "0x40"
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.89:9100"}'
+        values: "0x40"
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.84:9100"}'
+        values: "0x40"
+      - series: 'node_boot_time_seconds{job="node-exporter",instance="192.168.1.91:9100"}'
+        values: "0x40"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabHypervisorRestarted
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: LabHypervisorRestarted
+        exp_alerts:
+          - exp_labels:
+              alertname: LabHypervisorRestarted
+              severity: critical
+            exp_annotations:
+              summary: 'Proxmox host most likely lost power/restarted - unseal OpenBao'
+              description: '4 of the k8s nodes booted within the last 15 minutes (node_boot_time_seconds, node-exporter). All lab VMs boot together when the Proxmox host restarts - the host (tuns, Dell R730xd) has no node exporter of its own. OpenBao comes back SEALED (manual unseal, ADR 0014): check curl https://bao.home.arpa/v1/sys/seal-status, unseal per docs/runbooks/openbao.md, then the bulk force-sync and SecretStore check in docs/runbooks/openbao.md ("After any host restart"). 2026-12-03: two abrupt host stops in one day; the 13:30 boot left OpenBao sealed ~22h with 13 SecretStores InvalidProviderConfig and 20 ExternalSecrets not-Ready.'
+              runbook_url: https://gitea.home.arpa/tunsgit/homelab-platform/src/branch/main/docs/runbooks/openbao.md
+      - eval_time: 20m
+        alertname: LabHypervisorRestarted
+        exp_alerts: []
