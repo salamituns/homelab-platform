@@ -100,6 +100,26 @@ On `tuns`:
 ssh tuns 'pvesm status | grep pbs'
 ```
 
+### 3a. After a power loss
+
+The datastore disk is mounted with `nofail`, so `pbs` boots to SSH even when `/dev/sdb`
+cannot mount. Check the mount before trusting tonight's backup:
+
+```sh
+ssh tunsadmin@192.168.1.98 'findmnt /srv/pbs-store; sudo dmesg | grep "EXT4-fs (sdb)"'
+ssh tuns 'pvesm status | grep pbs'    # pbs-store1 must be "active"
+```
+
+`recovery complete` in `dmesg` means the journal replayed and the disk is fine. If
+`findmnt` prints nothing, run `sudo mount /srv/pbs-store` and read the error; a clean
+reboot usually replays the journal. Then run `store1-verify` by hand
+(`sudo proxmox-backup-manager verify-job run store1-verify`).
+
+Before `nofail` (2026-12-25) a failed mount stopped the boot in emergency mode. `pbs` has
+only a serial console and no guest agent: read it with
+`ssh tuns 'socat - UNIX-CONNECT:/var/run/qemu-server/123.serial0'`. `qm reboot 123` times
+out there, so `qm reset 123` is the way out.
+
 ## 4. Restore drill
 
 Restore the latest backup of a VM as a new, network-unplugged VM, check it from inside through the guest

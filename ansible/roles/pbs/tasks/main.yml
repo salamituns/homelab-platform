@@ -119,12 +119,17 @@
     mode: "0755"
   when: not ansible_check_mode
 
+# nofail: if this disk cannot mount at boot (after a power loss its ext4 journal can
+# need recovery), the VM still boots to SSH instead of stopping in emergency mode at
+# a root-password prompt on the serial console (2026-12-25). Backups then fail loudly
+# rather than landing on the root disk: the mount point is empty underneath, so PBS
+# cannot open the datastore (no .chunks) and the nightly vzdump job errors.
 - name: Mount datastore disk by UUID
   ansible.posix.mount:
     path: "{{ pbs_mount_path }}"
     src: "UUID={{ pbs_disk_uuid.stdout | trim }}"
     fstype: ext4
-    opts: defaults,noatime
+    opts: defaults,noatime,nofail
     state: mounted
   when: not ansible_check_mode
 
