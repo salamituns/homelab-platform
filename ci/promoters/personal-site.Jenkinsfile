@@ -15,6 +15,8 @@ pipeline {
     timestamps()
     // Only one run can hold the docker login / promotion PR at a time.
     disableConcurrentBuilds()
+    // Every 15 minutes is ~96 builds a day; without a limit they filled the controller disk (2026-12-29).
+    buildDiscarder(logRotator(numToKeepStr: '100', artifactNumToKeepStr: '20'))
   }
   triggers { cron('H/15 * * * *') }
   stages {
